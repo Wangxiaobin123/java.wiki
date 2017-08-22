@@ -1,0 +1,88 @@
+1. curl -GET http://localhost:9200/megacorp/employee/_search
+2. curl -GET http://localhost:9200/_cluster/health
+
+3. curl -XGET http://localhost:9200/_cat/shards
+	curl -s "http://localhost:9200/_cat/shards" | grep UNASSIGNED
+	curl 'localhost:9200/_nodes/process?pretty'
+
+	curl -XPOST 'localhost:9200/_cluster/reroute' -d '{
+        "commands" : [ {
+              "allocate" : {
+                  "index" : "megacorp",
+                  "shard" : 1,
+                  "node" : "vhGAckNJTzG8J00q1IVrwA",
+                  "allow_primary" : true
+              }
+            }
+        ]
+    }'
+4. curl -XGET /megacorp/employee/_search -d '
+{
+    "query" : {
+        "match_phrase" : {
+            "about" : "rock climbing"
+        }
+    },
+    "highlight": {
+        "fields" : {
+            "about" : {}
+        }
+    }
+}'
+
+
+
+    for index in $(curl  -s 'http://localhost:9200/_cat/shards' | grep UNASSIGNED | awk '{print $1}' | sort | uniq); do
+    for shard in $(curl  -s 'http://localhost:9200/_cat/shards' | grep UNASSIGNED | grep $index | awk '{print $2}' | sort | uniq); do
+        echo  $index $shard
+
+        curl -XPOST 'localhost:9200/_cluster/reroute' -d "{
+            'commands' : [ {
+                  'allocate' : {
+                      'index' : $index,
+                      'shard' : $shard,
+                      'node' : 'Machinesmith',
+                      'allow_primary' : true
+                  }
+                }
+            ]
+        }"
+
+        sleep 5
+    done
+done
+
+curl -XPOST -d '{ "commands" : [ {
+  "allocate" : {
+       "index" : "megacorp", 
+       "shard" : 0, 
+       "node" : "Beta Ray Bill",
+       "allow_primary":true 
+     } 
+  } ] }' http://localhost:9200/_cluster/reroute?pretty
+
+// 强制分配分片
+curl -XPOST -d '{ "commands" : [ {
+  "allocate" : {
+       "index" : ".marvel-2014.05.21", 
+       "shard" : 0, 
+       "node" : "SOME_NODE_HERE",
+       "allow_primary":true 
+     } 
+  } ] }' http://localhost:9200/_cluster/reroute?pretty
+
+curl -XPUT http://localhost:9200/_settings -d '{ "number_of_replicas" :0 }'
+
+curl -XPUT http://localhost:9200/_cluster/settings -d '
+{
+    "transient" : {
+        "cluster.routing.allocation.enable": true
+    }
+}'
+
+// 集群健康状态
+curl 'localhost:9200/_cat/health?v'
+// 集群的节点列表
+curl 'localhost:9200/_cat/nodes?v'
+// 查看索引
+curl 'localhost:9200/_cat/indices?v'
